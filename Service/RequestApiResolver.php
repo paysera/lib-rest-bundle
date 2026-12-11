@@ -48,11 +48,15 @@ class RequestApiResolver
             return null;
         }
 
-        // Symfony's UrlMatcher decodes the path info once before matching routes, so a pattern checked against the raw
-        // path info would miss a request the router still sends to the controller, such as /pri%76ate/.
-        $path = rawurldecode($request->getPathInfo());
-        if (preg_match($this->globalApiUriPattern, $path) === 1) {
-            return $this->registry->getApiByUriPattern($path);
+        // The router matches the path decoded once; the raw path still matches patterns that a decoded byte would break.
+        $path = $request->getPathInfo();
+        foreach ([rawurldecode($path), $path] as $candidate) {
+            if (preg_match($this->globalApiUriPattern, $candidate) === 1) {
+                $api = $this->registry->getApiByUriPattern($candidate);
+                if ($api !== null) {
+                    return $api;
+                }
+            }
         }
         return null;
     }
