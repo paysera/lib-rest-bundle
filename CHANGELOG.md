@@ -2,6 +2,10 @@
 
 ## 5.3.1
 ### Security
+- An API registered with `uri_pattern` is now matched against the decoded path info, the path Symfony's router matches,
+  instead of the raw one. A percent-encoded character such as `/pri%76ate/` or `%2F` still reached the controller but
+  matched no API, so the API's security strategy, mappers and error handling were skipped. The path is decoded once,
+  as the router does. APIs registered with `api_key` are not affected
 - The "Request header" debug record of `RequestLogger` (channel `paysera_rest.rest_logger`) no longer carries the
   `Authorization` header. It held the caller's credential: a bearer token, a MAC signature or Basic credentials. The
   record keeps `Content-Type`

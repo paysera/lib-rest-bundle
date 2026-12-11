@@ -105,4 +105,33 @@ class RequestApiResolverTest extends TestCase
 
         $this->assertNull($result);
     }
+
+    /**
+     * @dataProvider provideUriPatternPaths
+     */
+    public function testGetApiForRequest_MatchesUriPatternAgainstThePathTheRouterMatches(
+        string $path,
+        bool $expectedToMatch
+    ) {
+        $restApi = Mockery::mock(RestApi::class);
+        $registry = new RestApiRegistry();
+        $registry->addApiByUriPattern($restApi, '#^/private/#');
+        $resolver = new RequestApiResolver($registry, new RequestApiKeyResolver());
+        $resolver->setGlobalApiUriPattern('#(^/private/)#');
+
+        $result = $resolver->getApiForRequest(Request::create($path));
+
+        $this->assertSame($expectedToMatch ? $restApi : null, $result);
+    }
+
+    public function provideUriPatternPaths(): array
+    {
+        return [
+            'plain path' => ['/private/data', true],
+            'percent-encoded letter' => ['/pri%76ate/data', true],
+            'percent-encoded slash' => ['/private%2Fdata', true],
+            'double encoding is decoded once, as the router does' => ['/pri%2576ate/data', false],
+            'other path' => ['/public/data', false],
+        ];
+    }
 }
