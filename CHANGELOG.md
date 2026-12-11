@@ -2,10 +2,11 @@
 
 ## 4.4.3
 ### Security
-- An API registered with `uri_pattern` is now matched against the decoded path info, the path Symfony's router matches,
-  instead of the raw one. A percent-encoded character such as `/pri%76ate/` or `%2F` still reached the controller but
-  matched no API, so the API's security strategy, mappers and error handling were skipped. The path is decoded once,
-  as the router does. APIs registered with `api_key` are not affected
+- An API registered with `uri_pattern` is now matched against the path info decoded once, the path Symfony's router
+  matches, and then against the raw path info. A percent-encoded character such as `/pri%76ate/` or `%2F` still
+  reached the controller but matched no API, so the API's security strategy, mappers and error handling were skipped.
+  The raw path info is still tried so that a request matched before keeps its API: a decoded `%0A` is not matched by
+  `.`, and a pattern may contain an encoded character such as `%20`. APIs registered with `api_key` are not affected
 - Debug records of `RestListener` no longer carry whole objects. An application's log normalizer expands every
   property of an object, private ones included, so these records held request and response data. The messages are
   unchanged; their context now holds only class names, the controller name and other scalars:
