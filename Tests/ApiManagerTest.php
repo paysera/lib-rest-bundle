@@ -1,0 +1,59 @@
+<?php
+
+namespace Paysera\Bundle\RestBundle\Tests;
+
+use Mockery;
+use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
+use Paysera\Bundle\RestBundle\ApiManager;
+use Paysera\Bundle\RestBundle\RestApi;
+use Paysera\Bundle\RestBundle\Security\SecurityStrategyInterface;
+use Paysera\Bundle\RestBundle\Service\FormatDetector;
+use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+
+class ApiManagerTest extends TestCase
+{
+    use MockeryPHPUnitIntegration;
+
+    /**
+     * @dataProvider provideUriPatternPaths
+     */
+    public function testGetSecurityStrategyMatchesUriPatternAgainstThePathTheRouterMatches(
+        string $path,
+        bool $expectedToMatch
+    ) {
+        $logger = new NullLogger();
+        $container = Mockery::mock(ContainerInterface::class);
+        $container->shouldReceive('get');
+        $securityStrategy = Mockery::mock(SecurityStrategyInterface::class);
+        $restApi = new RestApi($container, $logger);
+        $restApi->setSecurityStrategy($securityStrategy);
+
+        $apiManager = new ApiManager(
+            new FormatDetector($logger),
+            $logger,
+            Mockery::mock(ValidatorInterface::class),
+            Mockery::mock(NormalizerInterface::class)
+        );
+        $apiManager->addApiByUriPattern($restApi, '#^/private/#');
+
+        $result = $apiManager->getSecurityStrategy(Request::create($path));
+
+        $this->assertSame($expectedToMatch ? $securityStrategy : null, $result);
+    }
+
+    public function provideUriPatternPaths(): array
+    {
+        return [
+            'plain path' => ['/private/data', true],
+            'percent-encoded letter' => ['/pri%76ate/data', true],
+            'percent-encoded slash' => ['/private%2Fdata', true],
+            'double encoding is decoded once, as the router does' => ['/pri%2576ate/data', false],
+            'other path' => ['/public/data', false],
+        ];
+    }
+}

@@ -432,8 +432,11 @@ class ApiManager
             return $this->apiByKey[$apiKey];
         }
 
+        // Symfony's UrlMatcher decodes the path info once before matching routes, so a pattern checked against the raw
+        // path info would miss a request the router still sends to the controller, such as /pri%76ate/.
+        $path = rawurldecode($request->getPathInfo());
         foreach ($this->apiByUriPattern as $uriPattern => $api) {
-            if (preg_match($uriPattern, $request->getPathInfo())) {
+            if (preg_match($uriPattern, $path)) {
                 return $api;
             }
         }
