@@ -105,4 +105,36 @@ class RequestApiResolverTest extends TestCase
 
         $this->assertNull($result);
     }
+
+    /**
+     * @dataProvider provideUriPatternPaths
+     */
+    public function testGetApiForRequest_MatchesUriPatternAgainstThePathTheRouterMatches(
+        string $pattern,
+        string $path,
+        bool $expectedToMatch
+    ) {
+        $restApi = Mockery::mock(RestApi::class);
+        $registry = new RestApiRegistry();
+        $registry->addApiByUriPattern($restApi, $pattern);
+        $resolver = new RequestApiResolver($registry, new RequestApiKeyResolver());
+        $resolver->setGlobalApiUriPattern('#(' . str_replace('#', '', $pattern) . ')#');
+
+        $result = $resolver->getApiForRequest(Request::create($path));
+
+        $this->assertSame($expectedToMatch ? $restApi : null, $result);
+    }
+
+    public function provideUriPatternPaths(): array
+    {
+        return [
+            'plain path' => ['#^/private/#', '/private/data', true],
+            'percent-encoded letter' => ['#^/private/#', '/pri%76ate/data', true],
+            'percent-encoded slash' => ['#^/private/#', '/private%2Fdata', true],
+            'double encoding is decoded once, as the router does' => ['#^/private/#', '/pri%2576ate/data', false],
+            'other path' => ['#^/private/#', '/public/data', false],
+            'encoded newline that a dot does not match in the decoded path' => ['#^/v1/.*/admin#', '/v1/x%0A/admin', true],
+            'pattern written with a percent-encoded character' => ['#^/files/a%20b/#', '/files/a%20b/x', true],
+        ];
+    }
 }

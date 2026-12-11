@@ -44,11 +44,19 @@ class RequestApiResolver
 
             return $api;
         }
-        if (
-            $this->globalApiUriPattern !== null
-            && preg_match($this->globalApiUriPattern, $request->getPathInfo()) === 1
-        ) {
-            return $this->registry->getApiByUriPattern($request->getPathInfo());
+        if ($this->globalApiUriPattern === null) {
+            return null;
+        }
+
+        // The router matches the path decoded once; the raw path still matches patterns that a decoded byte would break.
+        $path = $request->getPathInfo();
+        foreach ([rawurldecode($path), $path] as $candidate) {
+            if (preg_match($this->globalApiUriPattern, $candidate) === 1) {
+                $api = $this->registry->getApiByUriPattern($candidate);
+                if ($api !== null) {
+                    return $api;
+                }
+            }
         }
         return null;
     }
