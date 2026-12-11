@@ -432,9 +432,13 @@ class ApiManager
             return $this->apiByKey[$apiKey];
         }
 
-        foreach ($this->apiByUriPattern as $uriPattern => $api) {
-            if (preg_match($uriPattern, $request->getPathInfo())) {
-                return $api;
+        // The router matches the path decoded once; the raw path still matches patterns that a decoded byte would break.
+        $path = $request->getPathInfo();
+        foreach ([rawurldecode($path), $path] as $candidate) {
+            foreach ($this->apiByUriPattern as $uriPattern => $api) {
+                if (preg_match($uriPattern, $candidate)) {
+                    return $api;
+                }
             }
         }
 
