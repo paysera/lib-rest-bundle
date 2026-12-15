@@ -1,5 +1,14 @@
 # Change Log
 
+## 5.3.2
+### Security
+- `ExceptionLogger` no longer writes the request path into the log message of a route miss. A request that matches
+  no route, or matches one for another method, was logged with the message of Symfony's routing exception, such as
+  `No route found for "GET /rest/v1/accounts/<number>"`, so account numbers, IBANs and other values in the path
+  reached the log message, where context filters do not look. Such a record now reads `No route found`, at the same
+  level as before (notice for 404, warning for 405), with `status_code` and `exception_class` as its only context.
+  Any other exception is logged as before
+
 ## 5.3.1
 ### Security
 - An API registered with `uri_pattern` is now also matched against the path info decoded once, the path Symfony's router
