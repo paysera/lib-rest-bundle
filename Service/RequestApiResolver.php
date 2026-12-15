@@ -48,13 +48,12 @@ class RequestApiResolver
             return null;
         }
 
-        $paths = $this->getPathForms($request->getPathInfo());
-        foreach ($paths as $path) {
-            if (preg_match($this->globalApiUriPattern, $path) === 1) {
-                return $this->registry->getApiByUriPatternForPaths($paths);
-            }
-        }
-        return null;
+        $path = $request->getPathInfo();
+        // "." does not match a newline, so a decoded %0A could hide the rest of the path from a pattern.
+        $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
+
+        return $this->findApiByPaths([$pathWithEncodedNewlines, $path])
+            ?? $this->findApiByPaths([rawurldecode($path)]);
     }
 
     public function getApiKeyForRequest(Request $request)
@@ -63,17 +62,18 @@ class RequestApiResolver
     }
 
     /**
-     * @return string[]
+     * @param string[] $paths
+     *
+     * @return RestApi|null
      */
-    private function getPathForms(string $path): array
+    private function findApiByPaths(array $paths)
     {
-        return [
-            // The router matches the path decoded once.
-            rawurldecode($path),
-            // "." in a pattern does not match a decoded newline.
-            rawurldecode(str_ireplace('%0A', '%250A', $path)),
-            // A pattern may contain a percent-encoded character.
-            $path,
-        ];
+        foreach ($paths as $path) {
+            if (preg_match($this->globalApiUriPattern, $path) === 1) {
+                return $this->registry->getApiByUriPatternForPaths($paths);
+            }
+        }
+
+        return null;
     }
 }

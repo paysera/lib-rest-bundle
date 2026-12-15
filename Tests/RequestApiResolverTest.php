@@ -179,6 +179,18 @@ class RequestApiResolverTest extends TestCase
                 true,
             ],
             'path of the second pattern only' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/data', false],
+            'encoded newline in a path the first pattern excludes' => [
+                '#^/v1/(?!.*/admin)#',
+                '#^/v1/.*/admin#',
+                '/v1/x%0A/admin',
+                false,
+            ],
+            'encoded newline after the exact path of the first pattern' => [
+                '#^/v1/status$#',
+                '#^/v1/#',
+                '/v1/status%0A',
+                false,
+            ],
         ];
     }
 }
