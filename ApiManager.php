@@ -435,20 +435,9 @@ class ApiManager
         $path = $request->getPathInfo();
         $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
 
-        // "$" also matches before a trailing newline, so a decoded newline may only select an API when nothing else does.
-        return $this->findApiByUriPattern([$pathWithEncodedNewlines, $path])
-            ?? $this->findApiByUriPattern([rawurldecode($path)]);
-    }
-
-    /**
-     * @param string[] $pathForms
-     *
-     * @return RestApi|null
-     */
-    private function findApiByUriPattern(array $pathForms)
-    {
-        foreach ($this->apiByUriPattern as $uriPattern => $api) {
-            foreach ($pathForms as $pathForm) {
+        // A pattern that excludes a path must see it as the router does, so the raw path is the last resort.
+        foreach ([$pathWithEncodedNewlines, rawurldecode($path), $path] as $pathForm) {
+            foreach ($this->apiByUriPattern as $uriPattern => $api) {
                 if (preg_match($uriPattern, $pathForm)) {
                     return $api;
                 }

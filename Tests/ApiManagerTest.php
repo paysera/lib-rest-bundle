@@ -47,7 +47,10 @@ class ApiManagerTest extends TestCase
             'encoded newline together with an encoded letter' => ['#^/v1/.*/admin#', '/v1/x%0A/adm%69n', true],
             'lowercase encoded newline together with an encoded slash' => ['#^/v1/.*/admin#', '/v1/x%0a%2Fadmin', true],
             'encoded newline at the end of the path' => ['#^/private/\d+$#', '/private/7%0A', true],
+            'encoded newline after a number at the end of the path' => ['#^/items/\d+$#', '/items/5%0A', true],
             'pattern written with a percent-encoded character' => ['#^/files/a%20b/#', '/files/a%20b/x', true],
+            'utf-8 pattern and a raw path it matches' => ['#^/private/#u', '/private/%FF', true],
+            'utf-8 pattern and a path that is invalid utf-8 once decoded' => ['#^/private/#u', '/pri%76ate/%FF', false],
         ];
     }
 
@@ -79,6 +82,12 @@ class ApiManagerTest extends TestCase
         $general = '#^/v1/#';
         $encodedFiles = '#^/files/a%20b/#';
         $files = '#^/files/#';
+        $notAdminPrefix = '#^/v1/(?!admin)#';
+        $adminPrefix = '#^/v1/admin#';
+        $notSecret = '#^/public/(?!.*secret)#';
+        $any = '#^/#';
+        $singleFile = '#^/files/[^/]+$#';
+        $utf8Files = '#^/files/#u';
 
         return [
             'plain path' => [$admin, $general, '/v1/x/admin', $admin],
@@ -86,7 +95,12 @@ class ApiManagerTest extends TestCase
             'encoded newline' => [$admin, $general, '/v1/x%0A/admin', $admin],
             'encoded newline together with an encoded letter' => [$admin, $general, '/v1/x%0A/adm%69n', $admin],
             'path of the later pattern only' => [$admin, $general, '/v1/x/data', $general],
-            'first pattern matches only the raw path' => [$encodedFiles, $files, '/files/a%20b/x', $encodedFiles],
+            'first pattern matches only the raw path' => [$encodedFiles, $files, '/files/a%20b/x', $files],
+            'first pattern excludes a prefix' => [$notAdminPrefix, $adminPrefix, '/v1/adm%69n/users', $adminPrefix],
+            'first pattern excludes a word' => [$notSecret, $any, '/public/x/s%65cret', $any],
+            'first pattern excludes a slash' => [$singleFile, $files, '/files/a%2Fsecret', $files],
+            'first pattern excludes an encoded letter' => [$notAdmin, $admin, '/v1/x/adm%69n', $admin],
+            'first pattern is utf-8 and the decoded path is not' => [$utf8Files, $any, '/files/%FF', $any],
             'first pattern excludes the path with a lookahead' => [$notAdmin, $admin, '/v1/x%0A/admin', $admin],
             'first pattern matches only before a decoded newline' => [$public, $general, '/v1/public%0A', $general],
         ];
