@@ -64,7 +64,7 @@ class RequestApiResolverTest extends TestCase
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
         $restApi = Mockery::mock(RestApi::class);
-        $this->restApiRegistry->shouldReceive('getApiByUriPattern')->andReturn($restApi);
+        $this->restApiRegistry->shouldReceive('getApiByUriPatternForPaths')->andReturn($restApi);
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/foo/bar');
@@ -80,7 +80,7 @@ class RequestApiResolverTest extends TestCase
     {
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
-        $this->restApiRegistry->shouldNotReceive('getApiByUriPattern');
+        $this->restApiRegistry->shouldNotReceive('getApiByUriPatternForPaths');
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/foo/bar');
@@ -94,7 +94,7 @@ class RequestApiResolverTest extends TestCase
     {
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
-        $this->restApiRegistry->shouldNotReceive('getApiByUriPattern');
+        $this->restApiRegistry->shouldNotReceive('getApiByUriPatternForPaths');
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/bar/baz');
@@ -135,6 +135,50 @@ class RequestApiResolverTest extends TestCase
             'other path' => ['#^/private/#', '/public/data', false],
             'encoded newline that a dot does not match in the decoded path' => ['#^/v1/.*/admin#', '/v1/x%0A/admin', true],
             'pattern written with a percent-encoded character' => ['#^/files/a%20b/#', '/files/a%20b/x', true],
+            'encoded newline and encoded letter' => ['#^/v1/.*/admin#', '/v1/x%0A/adm%69n', true],
+            'lowercase encoded newline and encoded letter' => ['#^/v1/.*/admin#', '/v1/x%0a/adm%69n', true],
+            'encoded newline at the end, which "$" allows' => ['#^/items/\d+$#', '/items/5%0A', true],
+        ];
+    }
+
+    /**
+     * @dataProvider provideOverlappingUriPatternPaths
+     */
+    public function testGetApiForRequest_ReturnsTheFirstRegisteredApiOfOverlappingUriPatterns(
+        string $firstPattern,
+        string $secondPattern,
+        string $path,
+        bool $firstExpected
+    ) {
+        $firstApi = Mockery::mock(RestApi::class);
+        $secondApi = Mockery::mock(RestApi::class);
+        $registry = new RestApiRegistry();
+        $registry->addApiByUriPattern($firstApi, $firstPattern);
+        $registry->addApiByUriPattern($secondApi, $secondPattern);
+        $resolver = new RequestApiResolver($registry, new RequestApiKeyResolver());
+        $resolver->setGlobalApiUriPattern(
+            '#(' . str_replace('#', '', $firstPattern) . ')|(' . str_replace('#', '', $secondPattern) . ')#'
+        );
+
+        $result = $resolver->getApiForRequest(Request::create($path));
+
+        $this->assertSame($firstExpected ? $firstApi : $secondApi, $result);
+    }
+
+    public function provideOverlappingUriPatternPaths(): array
+    {
+        return [
+            'plain path' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x/admin', true],
+            'encoded letter' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x/adm%69n', true],
+            'encoded newline' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/admin', true],
+            'encoded newline and encoded letter' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/adm%69n', true],
+            'pattern written with a percent-encoded character' => [
+                '#^/files/a%20b/#',
+                '#^/files/#',
+                '/files/a%20b/x',
+                true,
+            ],
+            'path of the second pattern only' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/data', false],
         ];
     }
 }

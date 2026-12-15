@@ -48,14 +48,10 @@ class RequestApiResolver
             return null;
         }
 
-        // The router matches the path decoded once; the raw path still matches patterns that a decoded byte would break.
-        $path = $request->getPathInfo();
-        foreach ([rawurldecode($path), $path] as $candidate) {
-            if (preg_match($this->globalApiUriPattern, $candidate) === 1) {
-                $api = $this->registry->getApiByUriPattern($candidate);
-                if ($api !== null) {
-                    return $api;
-                }
+        $paths = $this->getPathForms($request->getPathInfo());
+        foreach ($paths as $path) {
+            if (preg_match($this->globalApiUriPattern, $path) === 1) {
+                return $this->registry->getApiByUriPatternForPaths($paths);
             }
         }
         return null;
@@ -64,5 +60,20 @@ class RequestApiResolver
     public function getApiKeyForRequest(Request $request)
     {
         return $this->resolver->getApiKeyForRequest($request);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function getPathForms(string $path): array
+    {
+        return [
+            // The router matches the path decoded once.
+            rawurldecode($path),
+            // "." in a pattern does not match a decoded newline.
+            rawurldecode(str_ireplace('%0A', '%250A', $path)),
+            // A pattern may contain a percent-encoded character.
+            $path,
+        ];
     }
 }
