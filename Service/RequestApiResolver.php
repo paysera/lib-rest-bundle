@@ -52,8 +52,9 @@ class RequestApiResolver
         // "." does not match a newline, so a decoded %0A could hide the rest of the path from a pattern.
         $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
 
-        return $this->findApiByPaths([$pathWithEncodedNewlines, $path])
-            ?? $this->findApiByPaths([rawurldecode($path)]);
+        return $this->findApiByPath($pathWithEncodedNewlines)
+            ?? $this->findApiByPath(rawurldecode($path))
+            ?? $this->findApiByPath($path);
     }
 
     public function getApiKeyForRequest(Request $request)
@@ -62,18 +63,14 @@ class RequestApiResolver
     }
 
     /**
-     * @param string[] $paths
-     *
      * @return RestApi|null
      */
-    private function findApiByPaths(array $paths)
+    private function findApiByPath(string $path)
     {
-        foreach ($paths as $path) {
-            if (preg_match($this->globalApiUriPattern, $path) === 1) {
-                return $this->registry->getApiByUriPatternForPaths($paths);
-            }
+        if (preg_match($this->globalApiUriPattern, $path) !== 1) {
+            return null;
         }
 
-        return null;
+        return $this->registry->getApiByUriPattern($path);
     }
 }

@@ -64,7 +64,7 @@ class RequestApiResolverTest extends TestCase
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
         $restApi = Mockery::mock(RestApi::class);
-        $this->restApiRegistry->shouldReceive('getApiByUriPatternForPaths')->andReturn($restApi);
+        $this->restApiRegistry->shouldReceive('getApiByUriPattern')->andReturn($restApi);
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/foo/bar');
@@ -80,7 +80,7 @@ class RequestApiResolverTest extends TestCase
     {
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
-        $this->restApiRegistry->shouldNotReceive('getApiByUriPatternForPaths');
+        $this->restApiRegistry->shouldNotReceive('getApiByUriPattern');
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/foo/bar');
@@ -94,7 +94,7 @@ class RequestApiResolverTest extends TestCase
     {
         $this->apiKeyResolver->shouldReceive('getApiKeyForRequest')->andReturnNull();
 
-        $this->restApiRegistry->shouldNotReceive('getApiByUriPatternForPaths');
+        $this->restApiRegistry->shouldNotReceive('getApiByUriPattern');
 
         $request = Mockery::mock(Request::class);
         $request->shouldReceive('getPathInfo')->andReturn('/bar/baz');
@@ -172,11 +172,11 @@ class RequestApiResolverTest extends TestCase
             'encoded letter' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x/adm%69n', true],
             'encoded newline' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/admin', true],
             'encoded newline and encoded letter' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/adm%69n', true],
-            'pattern written with a percent-encoded character' => [
+            'pattern written with a percent-encoded character, which the decoded path does not match' => [
                 '#^/files/a%20b/#',
                 '#^/files/#',
                 '/files/a%20b/x',
-                true,
+                false,
             ],
             'path of the second pattern only' => ['#^/v1/.*/admin#', '#^/v1/#', '/v1/x%0A/data', false],
             'encoded newline in a path the first pattern excludes' => [
@@ -189,6 +189,42 @@ class RequestApiResolverTest extends TestCase
                 '#^/v1/status$#',
                 '#^/v1/#',
                 '/v1/status%0A',
+                false,
+            ],
+            'encoded letter in a prefix the first pattern excludes' => [
+                '#^/v1/(?!admin)#',
+                '#^/v1/admin#',
+                '/v1/adm%69n/users',
+                false,
+            ],
+            'encoded letter in a word the first pattern excludes' => [
+                '#^/public/(?!.*secret)#',
+                '#^/#',
+                '/public/x/s%65cret',
+                false,
+            ],
+            'encoded slash in a segment of the first pattern' => [
+                '#^/files/[^/]+$#',
+                '#^/files/#',
+                '/files/a%2Fsecret',
+                false,
+            ],
+            'encoded letter in a path the first pattern excludes' => [
+                '#^/v1/(?!.*/admin)#',
+                '#^/v1/.*/admin#',
+                '/v1/x/adm%69n',
+                false,
+            ],
+            'decoded path of the second pattern and raw path of the first one' => [
+                '#^/a%20b/#',
+                '#^/a b/\d+$#',
+                '/a%20b/5%0A',
+                false,
+            ],
+            'first pattern with the u modifier and a path that does not decode to valid UTF-8' => [
+                '#^/private/#u',
+                '#^/#',
+                '/private/%FF',
                 false,
             ],
         ];

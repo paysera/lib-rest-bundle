@@ -44,23 +44,9 @@ class RestApiRegistry
      */
     public function getApiByUriPattern(string $path)
     {
-        return $this->getApiByUriPatternForPaths([$path]);
-    }
-
-    /**
-     * Returns the first registered API whose pattern matches any of the given forms of one path.
-     *
-     * @param string[] $paths
-     *
-     * @return RestApi|null
-     */
-    public function getApiByUriPatternForPaths(array $paths)
-    {
         foreach ($this->apiByUriPattern as $pattern => $api) {
-            foreach ($paths as $path) {
-                if (preg_match($pattern, $path) === 1) {
-                    return $api;
-                }
+            if (preg_match($pattern, $path) === 1) {
+                return $api;
             }
         }
 
