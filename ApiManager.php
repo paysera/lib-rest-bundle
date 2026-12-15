@@ -432,9 +432,15 @@ class ApiManager
             return $this->apiByKey[$apiKey];
         }
 
-        foreach ($this->apiByUriPattern as $uriPattern => $api) {
-            if (preg_match($uriPattern, $request->getPathInfo())) {
-                return $api;
+        $path = $request->getPathInfo();
+        $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
+
+        // The raw path goes last: a pattern that excludes a path would match its still-encoded text.
+        foreach ([$pathWithEncodedNewlines, rawurldecode($path), $path] as $pathForm) {
+            foreach ($this->apiByUriPattern as $uriPattern => $api) {
+                if (preg_match($uriPattern, $pathForm)) {
+                    return $api;
+                }
             }
         }
 
