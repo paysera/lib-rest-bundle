@@ -22,25 +22,13 @@ class ApiManagerTest extends TestCase
     /**
      * @dataProvider provideUriPatternPaths
      */
-    public function testGetSecurityStrategyMatchesUriPatternAgainstThePathTheRouterMatches(
+    public function testGetSecurityStrategyOfASingleUriPattern(
         string $pattern,
         string $path,
         bool $expectedToMatch
     ) {
-        $logger = new NullLogger();
-        $container = Mockery::mock(ContainerInterface::class);
-        $container->shouldReceive('get');
         $securityStrategy = Mockery::mock(SecurityStrategyInterface::class);
-        $restApi = new RestApi($container, $logger);
-        $restApi->setSecurityStrategy($securityStrategy);
-
-        $apiManager = new ApiManager(
-            new FormatDetector($logger),
-            $logger,
-            Mockery::mock(ValidatorInterface::class),
-            Mockery::mock(NormalizerInterface::class)
-        );
-        $apiManager->addApiByUriPattern($restApi, $pattern);
+        $apiManager = $this->createApiManager([$pattern => $securityStrategy]);
 
         $result = $apiManager->getSecurityStrategy(Request::create($path));
 
@@ -56,7 +44,75 @@ class ApiManagerTest extends TestCase
             'double encoding is decoded once, as the router does' => ['#^/private/#', '/pri%2576ate/data', false],
             'other path' => ['#^/private/#', '/public/data', false],
             'encoded newline that a dot does not match in the decoded path' => ['#^/v1/.*/admin#', '/v1/x%0A/admin', true],
+            'encoded newline together with an encoded letter' => ['#^/v1/.*/admin#', '/v1/x%0A/adm%69n', true],
+            'lowercase encoded newline together with an encoded slash' => ['#^/v1/.*/admin#', '/v1/x%0a%2Fadmin', true],
+            'encoded newline at the end of the path' => ['#^/private/\d+$#', '/private/7%0A', true],
             'pattern written with a percent-encoded character' => ['#^/files/a%20b/#', '/files/a%20b/x', true],
         ];
+    }
+
+    /**
+     * @dataProvider providePathsOfOverlappingUriPatterns
+     */
+    public function testGetSecurityStrategyOfOverlappingUriPatterns(
+        string $firstPattern,
+        string $secondPattern,
+        string $path,
+        string $expectedPattern
+    ) {
+        $securityStrategies = [
+            $firstPattern => Mockery::mock(SecurityStrategyInterface::class),
+            $secondPattern => Mockery::mock(SecurityStrategyInterface::class),
+        ];
+        $apiManager = $this->createApiManager($securityStrategies);
+
+        $result = $apiManager->getSecurityStrategy(Request::create($path));
+
+        $this->assertSame($securityStrategies[$expectedPattern], $result);
+    }
+
+    public function providePathsOfOverlappingUriPatterns(): array
+    {
+        $admin = '#^/v1/.*/admin#';
+        $notAdmin = '#^/v1/(?!.*/admin)#';
+        $public = '#^/v1/public$#';
+        $general = '#^/v1/#';
+        $encodedFiles = '#^/files/a%20b/#';
+        $files = '#^/files/#';
+
+        return [
+            'plain path' => [$admin, $general, '/v1/x/admin', $admin],
+            'encoded letter' => [$admin, $general, '/v1/x/adm%69n', $admin],
+            'encoded newline' => [$admin, $general, '/v1/x%0A/admin', $admin],
+            'encoded newline together with an encoded letter' => [$admin, $general, '/v1/x%0A/adm%69n', $admin],
+            'path of the later pattern only' => [$admin, $general, '/v1/x/data', $general],
+            'first pattern matches only the raw path' => [$encodedFiles, $files, '/files/a%20b/x', $encodedFiles],
+            'first pattern excludes the path with a lookahead' => [$notAdmin, $admin, '/v1/x%0A/admin', $admin],
+            'first pattern matches only before a decoded newline' => [$public, $general, '/v1/public%0A', $general],
+        ];
+    }
+
+    /**
+     * @param SecurityStrategyInterface[] $securityStrategies security strategies of the APIs, by uri pattern
+     */
+    private function createApiManager(array $securityStrategies): ApiManager
+    {
+        $logger = new NullLogger();
+        $container = Mockery::mock(ContainerInterface::class);
+        $container->shouldReceive('get');
+
+        $apiManager = new ApiManager(
+            new FormatDetector($logger),
+            $logger,
+            Mockery::mock(ValidatorInterface::class),
+            Mockery::mock(NormalizerInterface::class)
+        );
+        foreach ($securityStrategies as $uriPattern => $securityStrategy) {
+            $restApi = new RestApi($container, $logger);
+            $restApi->setSecurityStrategy($securityStrategy);
+            $apiManager->addApiByUriPattern($restApi, $uriPattern);
+        }
+
+        return $apiManager;
     }
 }

@@ -432,11 +432,24 @@ class ApiManager
             return $this->apiByKey[$apiKey];
         }
 
-        // The router matches the path decoded once; the raw path still matches patterns that a decoded byte would break.
         $path = $request->getPathInfo();
-        foreach ([rawurldecode($path), $path] as $candidate) {
-            foreach ($this->apiByUriPattern as $uriPattern => $api) {
-                if (preg_match($uriPattern, $candidate)) {
+        $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
+
+        // "$" also matches before a trailing newline, so a decoded newline may only select an API when nothing else does.
+        return $this->findApiByUriPattern([$pathWithEncodedNewlines, $path])
+            ?? $this->findApiByUriPattern([rawurldecode($path)]);
+    }
+
+    /**
+     * @param string[] $pathForms
+     *
+     * @return RestApi|null
+     */
+    private function findApiByUriPattern(array $pathForms)
+    {
+        foreach ($this->apiByUriPattern as $uriPattern => $api) {
+            foreach ($pathForms as $pathForm) {
+                if (preg_match($uriPattern, $pathForm)) {
                     return $api;
                 }
             }
