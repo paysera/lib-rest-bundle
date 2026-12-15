@@ -435,7 +435,7 @@ class ApiManager
         $path = $request->getPathInfo();
         $pathWithEncodedNewlines = rawurldecode(str_ireplace('%0A', '%250A', $path));
 
-        // A pattern that excludes a path must see it as the router does, so the raw path is the last resort.
+        // The raw path goes last: a pattern that excludes a path would match its still-encoded text.
         foreach ([$pathWithEncodedNewlines, rawurldecode($path), $path] as $pathForm) {
             foreach ($this->apiByUriPattern as $uriPattern => $api) {
                 if (preg_match($uriPattern, $pathForm)) {

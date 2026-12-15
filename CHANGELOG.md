@@ -11,8 +11,11 @@
   `api_key` are not affected. Check these patterns when upgrading:
   - a pattern that contains an encoded character, such as `%20`, normally matches only the raw path, so any pattern that
     matches the decoded path wins over it, even one registered later. Write such a pattern with the decoded character
+  - a pattern that does not allow some character, for example with `\S` or `[^/]`, no longer matches a path where that
+    character is encoded if another pattern matches the decoded path, even one registered later
   - a pattern with the `u` modifier does not match a decoded path that is not valid UTF-8. Such a request gets the API
-    of another pattern that matches the decoded path, or of the first pattern that matches the raw path, or none
+    of another pattern that matches the decoded path, or of the first pattern that matches the raw path. If there is
+    none, it gets no API, and no security strategy is checked
 - Debug records of `RestListener` no longer carry whole objects. An application's log normalizer expands every
   property of an object, private ones included, so these records held request and response data. The messages are
   unchanged; their context now holds only class names, the controller name and other scalars:
