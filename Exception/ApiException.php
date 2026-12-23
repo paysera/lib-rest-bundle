@@ -18,6 +18,11 @@ class ApiException extends Exception
     const RATE_LIMIT_EXCEEDED = 'rate_limit_exceeded';
     const INTERNAL_SERVER_ERROR = 'internal_server_error';
     const NOT_ACCEPTABLE = 'not_acceptable';
+    const CONFLICT = 'conflict';
+    const GONE = 'gone';
+    const PRECONDITION_FAILED = 'precondition_failed';
+    const UNSUPPORTED_MEDIA_TYPE = 'unsupported_media_type';
+    const UNPROCESSABLE_ENTITY = 'unprocessable_entity';
 
     /**
      * @var string

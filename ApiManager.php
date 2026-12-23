@@ -39,6 +39,21 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 class ApiManager
 {
     /**
+     * Error code and message by status code, for HTTP exceptions with a status code that has no handling of its own.
+     * Message of the exception is not used as it's intended for developers, not for clients. Where no message is
+     * given, message of the error code is used
+     */
+    private static $clientErrors = [
+        406 => [ApiException::NOT_ACCEPTABLE, null],
+        409 => [ApiException::CONFLICT, 'Request conflicts with the current state of the resource'],
+        410 => [ApiException::GONE, 'Resource is no longer available'],
+        412 => [ApiException::PRECONDITION_FAILED, 'Precondition given in the request failed'],
+        415 => [ApiException::UNSUPPORTED_MEDIA_TYPE, 'Format of the request content is not supported'],
+        422 => [ApiException::UNPROCESSABLE_ENTITY, 'Request content cannot be processed'],
+        429 => [ApiException::RATE_LIMIT_EXCEEDED, 'Too many requests'],
+    ];
+
+    /**
      * @var RestApi[]
      */
     private $apiByUriPattern;
@@ -506,6 +521,18 @@ class ApiManager
                 return Error::create()->setCode(ApiException::FORBIDDEN);
             } elseif ($exception->getStatusCode() === 400) {
                 return Error::create()->setCode(ApiException::INVALID_REQUEST);
+            } elseif ($exception->getStatusCode() > 400) {
+                $statusCode = $exception->getStatusCode();
+                $clientError = isset(self::$clientErrors[$statusCode])
+                    ? self::$clientErrors[$statusCode]
+                    : [ApiException::INVALID_REQUEST, null]
+                ;
+
+                return Error::create()
+                    ->setCode($clientError[0])
+                    ->setStatusCode($statusCode)
+                    ->setMessage($clientError[1])
+                ;
             }
         }
 
