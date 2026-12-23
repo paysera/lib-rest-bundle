@@ -1,0 +1,189 @@
+<?php
+
+namespace Tests;
+
+use Exception;
+use Paysera\Bundle\RestBundle\ApiManager;
+use Paysera\Bundle\RestBundle\Entity\Error;
+use Paysera\Bundle\RestBundle\Entity\ErrorConfig;
+use Paysera\Bundle\RestBundle\RestApi;
+use Paysera\Bundle\RestBundle\Service\FormatDetector;
+use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
+use Paysera\Component\Serializer\Encoding\EncoderInterface;
+use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\GoneHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
+use Symfony\Component\HttpKernel\Exception\PreconditionFailedHttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+
+class ApiManagerTest extends TestCase
+{
+    /**
+     * @var Error|null
+     */
+    private $renderedError;
+
+    /**
+     * @dataProvider clientErrorProvider
+     */
+    public function testClientErrorKeepsItsStatusCode(
+        int $expectedStatusCode,
+        string $expectedCode,
+        string $expectedMessage,
+        Exception $exception
+    ): void {
+        $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertSame($expectedStatusCode, $response->getStatusCode());
+        $this->assertSame($expectedCode, $this->renderedError->getCode());
+        $this->assertSame($expectedMessage, $this->renderedError->getMessage());
+    }
+
+    /**
+     * @return array<string, array{int, string, string, Exception}>
+     */
+    public function clientErrorProvider(): array
+    {
+        return [
+            'not acceptable' => [
+                406,
+                'not_acceptable',
+                'Unknown request or response format',
+                new NotAcceptableHttpException('Internal detail'),
+            ],
+            'conflict' => [
+                409,
+                'conflict',
+                'Request conflicts with the current state of the resource',
+                new ConflictHttpException('Internal detail'),
+            ],
+            'gone' => [410, 'gone', 'Resource is no longer available', new GoneHttpException('Internal detail')],
+            'precondition failed' => [
+                412,
+                'precondition_failed',
+                'Precondition given in the request failed',
+                new PreconditionFailedHttpException('Internal detail'),
+            ],
+            'unsupported media type' => [
+                415,
+                'unsupported_media_type',
+                'Format of the request content is not supported',
+                new UnsupportedMediaTypeHttpException('Internal detail'),
+            ],
+            'unprocessable entity' => [
+                422,
+                'unprocessable_entity',
+                'Request content cannot be processed',
+                new UnprocessableEntityHttpException('Internal detail'),
+            ],
+            'too many requests' => [
+                429,
+                'rate_limit_exceeded',
+                'Too many requests',
+                new TooManyRequestsHttpException(30, 'Internal detail'),
+            ],
+            'status given as a number' => [
+                409,
+                'conflict',
+                'Request conflicts with the current state of the resource',
+                new HttpException(409, 'Internal detail'),
+            ],
+            'status without a code of its own' => [
+                423,
+                'invalid_request',
+                'Request content is invalid',
+                new HttpException(423, 'Internal detail'),
+            ],
+            'last client error status' => [
+                499,
+                'invalid_request',
+                'Request content is invalid',
+                new HttpException(499, 'Internal detail'),
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider unchangedErrorProvider
+     */
+    public function testOtherHttpErrorsStayAsTheyWere(
+        int $expectedStatusCode,
+        string $expectedCode,
+        Exception $exception
+    ): void {
+        $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertSame($expectedStatusCode, $response->getStatusCode());
+        $this->assertSame($expectedCode, $this->renderedError->getCode());
+    }
+
+    /**
+     * @return array<string, array{int, string, Exception}>
+     */
+    public function unchangedErrorProvider(): array
+    {
+        return [
+            'bad request' => [400, 'invalid_request', new HttpException(400, 'Internal detail')],
+            'unauthorized' => [401, 'unauthorized', new HttpException(401, 'Internal detail')],
+            'forbidden' => [403, 'forbidden', new HttpException(403, 'Internal detail')],
+            'not found' => [404, 'not_found', new HttpException(404, 'Internal detail')],
+            'method not allowed' => [405, 'not_found', new HttpException(405, 'Internal detail')],
+            'server error' => [500, 'internal_server_error', new HttpException(500, 'Internal detail')],
+            'service unavailable' => [
+                500,
+                'internal_server_error',
+                new ServiceUnavailableHttpException(30, 'Internal detail'),
+            ],
+            'status below 400' => [500, 'internal_server_error', new HttpException(302, 'Internal detail')],
+            'status not set' => [500, 'internal_server_error', new HttpException(0, 'Internal detail')],
+        ];
+    }
+
+    private function createApiManager(): ApiManager
+    {
+        $api = $this->createMock(RestApi::class);
+        $api->method('getAvailableResponseFormats')->willReturn(['json']);
+        $requestApiResolver = $this->createMock(RequestApiResolver::class);
+        $requestApiResolver->method('getApiForRequest')->willReturn($api);
+        $formatDetector = $this->createMock(FormatDetector::class);
+        $formatDetector->method('getResponseFormat')->willReturn('json');
+        $errorNormalizer = $this->createMock(NormalizerInterface::class);
+        $errorNormalizer->method('mapFromEntity')->willReturnCallback(function (Error $error): array {
+            $this->renderedError = $error;
+
+            return [];
+        });
+        $encoder = $this->createMock(EncoderInterface::class);
+        $encoder->method('encode')->willReturn('{}');
+        $encoder->method('getContentType')->willReturn('application/json');
+
+        $errorConfig = new ErrorConfig();
+        $errorConfig->configure('invalid_request', 400, 'Request content is invalid');
+        $errorConfig->configure('unauthorized', 401, 'You have not provided any credentials or they are invalid');
+        $errorConfig->configure('forbidden', 403, 'You have no rights to access requested resource');
+        $errorConfig->configure('not_found', 404, 'Resource was not found');
+        $errorConfig->configure('internal_server_error', 500, 'Unexpected internal system error');
+        $errorConfig->configure('not_acceptable', 406, 'Unknown request or response format');
+
+        $apiManager = new ApiManager(
+            $formatDetector,
+            new NullLogger(),
+            $this->createMock(ValidatorInterface::class),
+            $errorNormalizer,
+            $requestApiResolver
+        );
+        $apiManager->setErrorConfig($errorConfig);
+        $apiManager->addEncoder($encoder, 'json');
+
+        return $apiManager;
+    }
+}
