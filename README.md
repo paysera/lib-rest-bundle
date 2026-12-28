@@ -31,7 +31,20 @@ Configuration
 paysera_rest:
     property_path_converter: 'my_custom_path_converter' # Overrides the default path converter
     locales: ['en', 'ru', 'lt'] # Optional list of accepted locales
+    error_trace_id: true # Optional, false by default. Adds trace_id to error responses, see below
 ```
+
+- `error_trace_id`. When it is `true`, an error response that the bundle encodes has the field `trace_id` with the value
+of the `Paysera-Trace-Id` header of the request. A service that logs this header, for example with
+`paysera/lib-logging-extra-bundle`, can be searched by it:
+
+```json
+{"error": "not_found", "error_description": "Resource was not found", "trace_id": "0af7651916cd43dd8448eb211c80319c"}
+```
+
+The field is left out when the request has no such header or its value is empty, longer than 200 characters or has
+characters other than Latin letters, digits, `.`, `_` and `-`. A new identifier is never generated. The
+`text/plain` answer, given when an error cannot be encoded, has no such field.
 
 Basic Usage
 -----------

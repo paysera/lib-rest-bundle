@@ -122,7 +122,7 @@ class ApiManagerClientErrorTest extends TestCase
             'unauthorized' => [401, 'unauthorized', new HttpException(401, 'Internal detail')],
             'forbidden' => [403, 'forbidden', new HttpException(403, 'Internal detail')],
             'not found' => [404, 'not_found', new HttpException(404, 'Internal detail')],
-            'method not allowed' => [405, 'not_found', new HttpException(405, 'Internal detail')],
+            'method not allowed' => [405, 'method_not_allowed', new HttpException(405, 'Internal detail')],
             'server error' => [500, 'internal_server_error', new HttpException(500, 'Internal detail')],
             'service unavailable' => [
                 500,

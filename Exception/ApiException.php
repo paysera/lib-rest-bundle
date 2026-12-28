@@ -15,6 +15,9 @@ class ApiException extends Exception
     const UNAUTHORIZED = 'unauthorized';
     const FORBIDDEN = 'forbidden';
     const NOT_FOUND = 'not_found';
+    const METHOD_NOT_ALLOWED = 'method_not_allowed';
+    const OFFSET_TOO_LARGE = 'offset_too_large';
+    const INVALID_CURSOR = 'invalid_cursor';
     const RATE_LIMIT_EXCEEDED = 'rate_limit_exceeded';
     const INTERNAL_SERVER_ERROR = 'internal_server_error';
     const NOT_ACCEPTABLE = 'not_acceptable';
