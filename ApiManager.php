@@ -164,11 +164,23 @@ class ApiManager
                 $result = $encoder->encode($this->errorNormalizer->mapFromEntity($error));
                 $headers = array('Content-Type' => $encoder->getContentType());
             } catch (ApiException $exception) {
-                if ($exception->getErrorCode() === $exception::NOT_ACCEPTABLE) {
-                    $result = $error->getMessage();
-                    $headers = array('Content-Type' => 'text/plain');
-                } else {
+                if ($exception->getErrorCode() !== $exception::NOT_ACCEPTABLE) {
                     throw $exception;
+                }
+                $result = $error->getMessage();
+                $headers = array('Content-Type' => 'text/plain');
+                try {
+                    $formats = $api->getAvailableResponseFormats();
+                    $encoder = $this->findEncoderForFormat($api, reset($formats));
+                    if ($encoder !== null) {
+                        $result = $encoder->encode($this->errorNormalizer->mapFromEntity($error));
+                        $headers = array('Content-Type' => $encoder->getContentType());
+                    }
+                } catch (Exception $encodingException) {
+                    $this->logger->warning(
+                        'Error could not be encoded in the first format of the API, answering in plain text',
+                        array('exception' => $encodingException)
+                    );
                 }
             }
             return new Response($result, $error->getStatusCode(), $headers);
@@ -557,14 +569,28 @@ class ApiManager
     protected function getEncoderForApi(Request $request, RestApi $api, array $options = array())
     {
         $format = $this->formatDetector->getResponseFormat($request, $api->getAvailableResponseFormats());
-        $encoder = $api->getEncoder($format, $options);
+        $encoder = $this->findEncoderForFormat($api, $format, $options);
         if ($encoder === null) {
-            if (!isset($this->encoders[$format])) {
-                throw new ConfigurationException('Format is not supported: ' . $format);
-            }
-            $encoder = $this->encoders[$format];
+            throw new ConfigurationException('Format is not supported: ' . $format);
         }
         return $encoder;
+    }
+
+    /**
+     * @param RestApi $api
+     * @param string  $format
+     * @param array   $options
+     *
+     * @return EncoderInterface|null
+     */
+    private function findEncoderForFormat(RestApi $api, $format, array $options = array())
+    {
+        $encoder = $api->getEncoder($format, $options);
+        if ($encoder !== null) {
+            return $encoder;
+        }
+
+        return isset($this->encoders[$format]) ? $this->encoders[$format] : null;
     }
 
     /**
