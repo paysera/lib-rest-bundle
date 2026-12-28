@@ -6,6 +6,7 @@ use Exception;
 use Paysera\Bundle\RestBundle\ApiManager;
 use Paysera\Bundle\RestBundle\Entity\Error;
 use Paysera\Bundle\RestBundle\Entity\ErrorConfig;
+use Paysera\Bundle\RestBundle\Exception\ApiException;
 use Paysera\Bundle\RestBundle\RestApi;
 use Paysera\Bundle\RestBundle\Service\FormatDetector;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
@@ -17,12 +18,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\GoneHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotAcceptableHttpException;
 use Symfony\Component\HttpKernel\Exception\PreconditionFailedHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
+use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class ApiManagerTest extends TestCase
@@ -136,7 +139,6 @@ class ApiManagerTest extends TestCase
             'unauthorized' => [401, 'unauthorized', new HttpException(401, 'Internal detail')],
             'forbidden' => [403, 'forbidden', new HttpException(403, 'Internal detail')],
             'not found' => [404, 'not_found', new HttpException(404, 'Internal detail')],
-            'method not allowed' => [405, 'not_found', new HttpException(405, 'Internal detail')],
             'server error' => [500, 'internal_server_error', new HttpException(500, 'Internal detail')],
             'service unavailable' => [
                 500,
@@ -146,6 +148,51 @@ class ApiManagerTest extends TestCase
             'status below 400' => [500, 'internal_server_error', new HttpException(302, 'Internal detail')],
             'status not set' => [500, 'internal_server_error', new HttpException(0, 'Internal detail')],
         ];
+    }
+
+    /**
+     * @dataProvider wrongMethodProvider
+     */
+    public function testWrongMethodGetsItsOwnCodeAndStatus(string $expectedMessage, Exception $exception): void
+    {
+        $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('method_not_allowed', $this->renderedError->getCode());
+        $this->assertSame($expectedMessage, $this->renderedError->getMessage());
+    }
+
+    /**
+     * @return array<string, array{string, Exception}>
+     */
+    public function wrongMethodProvider(): array
+    {
+        return [
+            'status given as a number' => [
+                'Used method is not allowed for this url',
+                new HttpException(405, 'Internal detail'),
+            ],
+            'exception of the kernel' => [
+                'Used method is not allowed for this url',
+                new MethodNotAllowedHttpException(['GET'], 'Internal detail'),
+            ],
+            'exception of the router' => [
+                'Provided method not allowed for this url',
+                new MethodNotAllowedException(['GET'], 'Internal detail'),
+            ],
+        ];
+    }
+
+    public function testMethodNotAllowedWithoutStatusCodeTakesTheConfiguredOne(): void
+    {
+        $response = $this->createApiManager()->getResponseForException(
+            new Request(),
+            new ApiException(ApiException::METHOD_NOT_ALLOWED)
+        );
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('method_not_allowed', $this->renderedError->getCode());
+        $this->assertSame('Provided method not allowed for this url', $this->renderedError->getMessage());
     }
 
     private function createApiManager(): ApiManager
@@ -173,6 +220,7 @@ class ApiManagerTest extends TestCase
         $errorConfig->configure('not_found', 404, 'Resource was not found');
         $errorConfig->configure('internal_server_error', 500, 'Unexpected internal system error');
         $errorConfig->configure('not_acceptable', 406, 'Unknown request or response format');
+        $errorConfig->configure('method_not_allowed', 405, 'Provided method not allowed for this url');
 
         $apiManager = new ApiManager(
             $formatDetector,

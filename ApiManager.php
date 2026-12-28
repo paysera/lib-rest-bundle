@@ -433,14 +433,18 @@ class ApiManager
             return Error::create()->setCode(ApiException::NOT_FOUND)->setMessage('Provided url not found')->setStatusCode(404);
         } elseif ($exception instanceof MethodNotAllowedException) {
             return Error::create()
-                ->setCode(ApiException::NOT_FOUND)
+                ->setCode(ApiException::METHOD_NOT_ALLOWED)
                 ->setMessage('Provided method not allowed for this url')
-                ->setStatusCode(404)
+                ->setStatusCode(405)
             ;
         } elseif ($exception instanceof HttpExceptionInterface && $exception->getStatusCode() < 500) {
             if ($exception->getStatusCode() === 405 || $exception->getStatusCode() === 404) {
                 return Error::create()
-                    ->setCode(ApiException::NOT_FOUND)
+                    ->setCode(
+                        $exception->getStatusCode() === 405
+                            ? ApiException::METHOD_NOT_ALLOWED
+                            : ApiException::NOT_FOUND
+                    )
                     ->setStatusCode($exception->getStatusCode())
                     ->setMessage('Used method is not allowed for this url')
                     ;

@@ -7,6 +7,13 @@
   `precondition_failed` (412), `unsupported_media_type` (415), `unprocessable_entity` (422) or `rate_limit_exceeded`
   (429), and `invalid_request` for any other such status code. The message of the exception is not shown
 - Such an exception is logged at the `warning` level, not `error`, as its response is no longer a 500
+- An HTTP exception with the status code 405 gets the error code `method_not_allowed` instead of `not_found`. This
+  includes a request with a method the route does not allow, made to an API that is registered with `uri_pattern`.
+  The status code stays 405 and the message stays the same
+- A routing `MethodNotAllowedException` thrown by application code gets the status code 405 and the error code
+  `method_not_allowed` instead of `404 not_found`, and is logged at the `warning` level, not `notice`
+- `method_not_allowed` is configured by default with the status code 405 and the message "Provided method not allowed
+  for this url", so an `ApiException` with this code and no status code gives 405 instead of 400
 
 ## 5.3.1
 ### Security
