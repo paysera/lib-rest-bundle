@@ -77,6 +77,12 @@ class ApiManagerErrorFormatTest extends TestCase
                 'Used method is not allowed for this url',
                 new MethodNotAllowedHttpException(['GET'], 'Internal detail'),
             ],
+            'HTTP 405 given as a number has its own code' => [
+                405,
+                'method_not_allowed',
+                'Used method is not allowed for this url',
+                new HttpException(405, 'Internal detail'),
+            ],
             'HTTP 404 stays not_found' => [
                 404,
                 'not_found',
@@ -96,10 +102,10 @@ class ApiManagerErrorFormatTest extends TestCase
                 new ApiException(ApiException::METHOD_NOT_ALLOWED, ''),
             ],
             'ApiException of lib-api-bundle keeps its fields' => [
-                403,
+                409,
                 'forbidden',
                 'Statement is not allowed',
-                new ApiBundleApiException('forbidden', 'Statement is not allowed', 403),
+                new ApiBundleApiException('forbidden', 'Statement is not allowed', 409),
             ],
             'ApiException of lib-api-bundle without a status code takes the configured one' => [
                 404,
