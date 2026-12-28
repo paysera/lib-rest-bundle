@@ -261,7 +261,19 @@ class RestListener
 
         $logger->debug('Exception class', array(get_class($throwable)));
 
-        $response = $this->apiManager->getResponseForException($request, $exception);
+        try {
+            $response = $this->apiManager->getResponseForException($request, $exception);
+        } catch (Throwable $failure) {
+            if ($throwable instanceof Exception) {
+                throw $failure;
+            }
+            $logger->warning(
+                'PHP error could not be answered by the API, it is left to other listeners',
+                array('exception' => $failure)
+            );
+
+            return;
+        }
         if ($response !== null) {
             $event->setResponse($response);
             $logger->debug('Setting error response', array($response->getStatusCode()));

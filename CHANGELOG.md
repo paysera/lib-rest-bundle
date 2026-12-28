@@ -37,8 +37,10 @@
 - A PHP error (`\Error`, such as `TypeError`) thrown in a request to a REST API is answered with
   `500 internal_server_error` in the format of the API and logged at the `error` level, like any other unexpected
   exception. Before, the bundle skipped it and Symfony answered with its own error response. The logged exception is
-  an `ErrorException` with the error as its previous one. Symfony's own `critical` record for such an error is no
-  longer written, and listeners of `kernel.exception` with a priority below 10 no longer get it
+  an `ErrorException` with the error as its previous one. Listeners of `kernel.exception` with a priority below 10
+  no longer get such an error, so, depending on the Symfony version, Symfony's own `critical` record for it may no
+  longer be written. A PHP error that the API cannot answer, as when its response format gives no text for an
+  error, is left to Symfony as before, with a `warning` record
 - `method_not_allowed` is configured by default with the status code 405 and the message "Provided method not allowed
   for this url", so an `ApiException` with this code and no status code gives 405 instead of 400
 

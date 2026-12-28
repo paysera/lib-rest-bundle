@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Paysera\Bundle\RestBundle\Tests\Listener;
 
+use Error;
 use ErrorException;
 use Paysera\Bundle\RestBundle\ApiManager;
 use Paysera\Bundle\RestBundle\Entity\ErrorConfig;
@@ -17,7 +18,9 @@ use Paysera\Bundle\RestBundle\Service\RequestApiKeyResolver;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
 use Paysera\Bundle\RestBundle\Service\RequestLogger;
 use Paysera\Bundle\RestBundle\Service\RestApiRegistry;
+use Paysera\Component\Serializer\Encoding\EncoderInterface;
 use Paysera\Component\Serializer\Encoding\Json;
+use Paysera\Component\Serializer\Encoding\Plain;
 use Paysera\Component\Serializer\Factory\ContextAwareNormalizerFactory;
 use Paysera\Component\Serializer\Normalizer\ArrayNormalizer;
 use Paysera\Component\Serializer\Normalizer\ViolationNormalizer;
@@ -25,6 +28,7 @@ use Paysera\Component\Serializer\Validation\PropertyPathConverterInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
@@ -32,6 +36,7 @@ use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Throwable;
 use TypeError;
 
 class RestListenerPhpErrorTest extends TestCase
@@ -80,7 +85,84 @@ class RestListenerPhpErrorTest extends TestCase
         $this->assertTrue($seenByLaterListener);
     }
 
-    private function createEvent(string $path, TypeError $error): ExceptionEvent
+    public function testPhpErrorThatTheApiCannotAnswerIsLeftToOtherListeners(): void
+    {
+        $error = new TypeError('Internal detail');
+        $apiLogger = $this->createMock(LoggerInterface::class);
+        $apiLogger->expects($this->never())->method('error');
+        $apiLogger
+            ->expects($this->once())
+            ->method('warning')
+            ->with(
+                'PHP error could not be answered by the API, it is left to other listeners',
+                $this->callback(function (array $context) use ($error): bool {
+                    return $context['exception'] instanceof Throwable
+                        && $context['exception'] !== $error
+                        && !$context['exception'] instanceof ErrorException;
+                })
+            )
+        ;
+        $seenByLaterListener = false;
+        $dispatcher = $this->createDispatcher($apiLogger, $seenByLaterListener, ['txt', 'json']);
+
+        $event = $this->createEvent('/rest/v1/items', $error);
+        $dispatcher->dispatch($event, KernelEvents::EXCEPTION);
+
+        $this->assertNull($event->getResponse());
+        $this->assertSame($error, $event->getThrowable());
+        $this->assertTrue($seenByLaterListener);
+    }
+
+    public function testPhpErrorIsLeftToOtherListenersWhenTheEncoderFailsWithAnError(): void
+    {
+        $error = new TypeError('Internal detail');
+        $apiLogger = $this->createMock(LoggerInterface::class);
+        $apiLogger->expects($this->never())->method('error');
+        $apiLogger
+            ->expects($this->once())
+            ->method('warning')
+            ->with(
+                'PHP error could not be answered by the API, it is left to other listeners',
+                $this->callback(function (array $context): bool {
+                    return $context['exception'] instanceof Error
+                        && $context['exception']->getMessage() === 'Encoder failed';
+                })
+            )
+        ;
+        $seenByLaterListener = false;
+        $dispatcher = $this->createDispatcher($apiLogger, $seenByLaterListener, ['xml', 'json']);
+
+        $event = $this->createEvent('/rest/v1/items', $error);
+        $dispatcher->dispatch($event, KernelEvents::EXCEPTION);
+
+        $this->assertNull($event->getResponse());
+        $this->assertSame($error, $event->getThrowable());
+        $this->assertTrue($seenByLaterListener);
+    }
+
+    public function testFailureToAnswerAnExceptionLeavesTheListener(): void
+    {
+        $apiLogger = $this->createMock(LoggerInterface::class);
+        $apiLogger->expects($this->never())->method('warning');
+        $seenByLaterListener = false;
+        $dispatcher = $this->createDispatcher($apiLogger, $seenByLaterListener, ['txt', 'json']);
+        $event = $this->createEvent('/rest/v1/items', new RuntimeException('Internal detail'));
+
+        $failure = null;
+        try {
+            $dispatcher->dispatch($event, KernelEvents::EXCEPTION);
+        } catch (Throwable $thrown) {
+            $failure = $thrown;
+        }
+
+        $this->assertNotNull($failure);
+        $this->assertNotSame($event->getThrowable(), $failure);
+        $this->assertNull($failure->getPrevious());
+        $this->assertNull($event->getResponse());
+        $this->assertFalse($seenByLaterListener);
+    }
+
+    private function createEvent(string $path, Throwable $error): ExceptionEvent
     {
         return new ExceptionEvent(
             $this->createMock(HttpKernelInterface::class),
@@ -92,12 +174,22 @@ class RestListenerPhpErrorTest extends TestCase
         );
     }
 
-    private function createDispatcher(LoggerInterface $apiLogger, bool &$seenByLaterListener): EventDispatcher
-    {
+    /**
+     * @param string[] $responseFormats
+     */
+    private function createDispatcher(
+        LoggerInterface $apiLogger,
+        bool &$seenByLaterListener,
+        array $responseFormats = []
+    ): EventDispatcher {
         $container = $this->createMock(ContainerInterface::class);
         $container->method('get')->willReturn($this->createMock(PropertyPathConverterInterface::class));
         $registry = new RestApiRegistry();
-        $registry->addApiByUriPattern(new RestApi($container, $apiLogger), '#^/rest/#');
+        $api = new RestApi($container, $apiLogger);
+        foreach ($responseFormats as $format) {
+            $api->addResponseFormat($format);
+        }
+        $registry->addApiByUriPattern($api, '#^/rest/#');
         $requestApiResolver = new RequestApiResolver($registry, new RequestApiKeyResolver());
         $requestApiResolver->setGlobalApiUriPattern('#^/rest/#');
 
@@ -113,6 +205,18 @@ class RestListenerPhpErrorTest extends TestCase
         );
         $apiManager->setErrorConfig($errorConfig);
         $apiManager->addEncoder(new Json(), 'json');
+        $apiManager->addEncoder(new Plain(), 'txt');
+        $apiManager->addEncoder(new class implements EncoderInterface {
+            public function encode($data)
+            {
+                throw new Error('Encoder failed');
+            }
+
+            public function getContentType()
+            {
+                return 'application/xml';
+            }
+        }, 'xml');
 
         $restListener = new RestListener(
             $apiManager,
