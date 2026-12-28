@@ -12,6 +12,9 @@
   The status code stays 405 and the message stays the same
 - A routing `MethodNotAllowedException` thrown by application code gets the status code 405 and the error code
   `method_not_allowed` instead of `404 not_found`, and is logged at the `warning` level, not `notice`
+- An `ApiException` of `paysera/lib-api-bundle` thrown in a request to a REST API keeps its error code, status code,
+  message, properties, data and violations instead of becoming `500 internal_server_error`. Without a status code it
+  takes the one configured for its error code, or 400
 - A PHP error (`\Error`, such as `TypeError`) thrown in a request to a REST API is answered with
   `500 internal_server_error` in the format of the API and logged at the `error` level, like any other unexpected
   exception. Before, the bundle skipped it and Symfony answered with its own error response. The logged exception is

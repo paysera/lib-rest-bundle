@@ -3,12 +3,14 @@
 namespace Paysera\Bundle\RestBundle;
 
 use Exception;
+use Paysera\Bundle\ApiBundle\Exception\ApiException as ApiBundleApiException;
 use Paysera\Bundle\RestBundle\Cache\CacheStrategyInterface;
 use Paysera\Bundle\RestBundle\Normalizer\NameAwareDenormalizerInterface;
 use Paysera\Bundle\RestBundle\Resolver\AttributeResolverInterface;
 use Paysera\Bundle\RestBundle\Security\SecurityStrategyInterface;
 use Paysera\Bundle\RestBundle\Service\PropertyPathConverter\PathConverter;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
+use Paysera\Component\Serializer\Entity\Violation;
 use Paysera\Component\Serializer\Exception\InvalidDataException;
 use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
 use Paysera\Component\Serializer\Validation\PropertiesAwareValidator;
@@ -409,6 +411,8 @@ class ApiManager
                 ->setData($exception->getData())
                 ->setViolations($exception->getViolations())
             ;
+        } elseif ($exception instanceof ApiBundleApiException) {
+            return $this->createErrorFromApiBundleException($exception);
         } elseif ($exception instanceof InvalidDataException) {
             return Error::create()
                 ->setCode(ApiException::INVALID_PARAMETERS)
@@ -467,6 +471,35 @@ class ApiManager
         }
 
         return Error::create()->setCode(ApiException::INTERNAL_SERVER_ERROR)->setStatusCode(500);
+    }
+
+    /**
+     * paysera/lib-api-bundle is not required by this bundle. A service that has both can throw its exception
+     * in a request handled here
+     *
+     * @param ApiBundleApiException $exception
+     *
+     * @return Error
+     */
+    private function createErrorFromApiBundleException($exception)
+    {
+        $violations = array();
+        foreach ($exception->getViolations() ?: array() as $violation) {
+            $violations[] = (new Violation())
+                ->setField($violation->getField())
+                ->setCode($violation->getCode())
+                ->setMessage($violation->getMessage())
+            ;
+        }
+
+        return Error::create()
+            ->setCode($exception->getErrorCode())
+            ->setMessage($exception->getMessage())
+            ->setStatusCode($exception->getStatusCode())
+            ->setProperties($exception->getProperties())
+            ->setData($exception->getData())
+            ->setViolations($violations)
+        ;
     }
 
     /**

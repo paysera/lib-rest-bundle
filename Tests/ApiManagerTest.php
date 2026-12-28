@@ -4,6 +4,9 @@ namespace Tests;
 
 use ErrorException;
 use Exception;
+use Paysera\Bundle\ApiBundle\Entity\Violation as ApiBundleViolation;
+use Paysera\Bundle\ApiBundle\Exception\ApiException as ApiBundleApiException;
+use Paysera\Bundle\ApiBundle\Exception\NotFoundApiException as ApiBundleNotFoundApiException;
 use Paysera\Bundle\RestBundle\ApiManager;
 use Paysera\Bundle\RestBundle\Entity\Error;
 use Paysera\Bundle\RestBundle\Entity\ErrorConfig;
@@ -12,6 +15,7 @@ use Paysera\Bundle\RestBundle\RestApi;
 use Paysera\Bundle\RestBundle\Service\FormatDetector;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
 use Paysera\Component\Serializer\Encoding\EncoderInterface;
+use Paysera\Component\Serializer\Entity\Violation;
 use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -29,6 +33,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\HttpKernel\Exception\UnsupportedMediaTypeHttpException;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
+
+require_once __DIR__ . '/Fixtures/api_bundle_classes.php';
 
 class ApiManagerTest extends TestCase
 {
@@ -200,6 +206,78 @@ class ApiManagerTest extends TestCase
         $this->assertSame(405, $response->getStatusCode());
         $this->assertSame('method_not_allowed', $this->renderedError->getCode());
         $this->assertSame('Provided method not allowed for this url', $this->renderedError->getMessage());
+    }
+
+    public function testApiExceptionOfApiBundleKeepsItsFields(): void
+    {
+        $exception = new ApiBundleApiException(
+            'forbidden',
+            'Statement is not allowed',
+            403,
+            null,
+            ['reason' => 'limit'],
+            ['limit' => 10]
+        );
+
+        $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('forbidden', $this->renderedError->getCode());
+        $this->assertSame('Statement is not allowed', $this->renderedError->getMessage());
+        $this->assertSame(['reason' => 'limit'], $this->renderedError->getProperties());
+        $this->assertSame(['limit' => 10], $this->renderedError->getData());
+        $this->assertSame([], $this->renderedError->getViolations());
+    }
+
+    public function testApiExceptionOfApiBundleWithoutStatusCodeTakesTheConfiguredOne(): void
+    {
+        $response = $this->createApiManager()->getResponseForException(
+            new Request(),
+            new ApiBundleNotFoundApiException()
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('not_found', $this->renderedError->getCode());
+        $this->assertSame('Resource was not found', $this->renderedError->getMessage());
+    }
+
+    public function testApiExceptionOfApiBundleWithUnknownCodeAndNoStatusCodeIsBadRequest(): void
+    {
+        $response = $this->createApiManager()->getResponseForException(
+            new Request(),
+            new ApiBundleApiException('account_closed', 'Account is closed')
+        );
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('account_closed', $this->renderedError->getCode());
+        $this->assertSame('Account is closed', $this->renderedError->getMessage());
+    }
+
+    public function testViolationsOfApiBundleAreConverted(): void
+    {
+        $violation = (new ApiBundleViolation())
+            ->setField('amount')
+            ->setCode('is_blank')
+            ->setMessage('This value should not be blank')
+        ;
+        $exception = new ApiBundleApiException(
+            'invalid_parameters',
+            'Some fields are invalid',
+            400,
+            null,
+            null,
+            null,
+            [$violation]
+        );
+
+        $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertCount(1, $this->renderedError->getViolations());
+        $converted = $this->renderedError->getViolations()[0];
+        $this->assertInstanceOf(Violation::class, $converted);
+        $this->assertSame('amount', $converted->getField());
+        $this->assertSame('is_blank', $converted->getCode());
+        $this->assertSame('This value should not be blank', $converted->getMessage());
     }
 
     private function createApiManager(): ApiManager
