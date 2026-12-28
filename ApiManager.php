@@ -46,6 +46,10 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 class ApiManager
 {
+    const TRACE_ID_HEADER = 'Paysera-Trace-Id';
+    const TRACE_ID_MAX_LENGTH = 200;
+    const TRACE_ID_PATTERN = '/^[A-Za-z0-9._-]+\z/';
+
     /**
      * Error code and message for the status code of an HTTP exception. Without a message here the configured
      * message of the error code is used
@@ -79,6 +83,11 @@ class ApiManager
     private $requestApiResolver;
 
     private $logger;
+
+    /**
+     * @var bool
+     */
+    private $errorTraceIdEnabled = false;
 
     /**
      * @var PropertyPathConverterInterface|null
@@ -138,6 +147,17 @@ class ApiManager
     }
 
     /**
+     * When enabled, the error response has the trace_id field with the value of the Paysera-Trace-Id header
+     * of the request
+     *
+     * @param bool $errorTraceIdEnabled
+     */
+    public function setErrorTraceIdEnabled($errorTraceIdEnabled)
+    {
+        $this->errorTraceIdEnabled = $errorTraceIdEnabled;
+    }
+
+    /**
      * Creates response for exception if some API is answering to this request.
      * If not, null is returned
      *
@@ -159,6 +179,9 @@ class ApiManager
         if ($api !== null) {
             $error = $this->createErrorFromException($exception);
             $this->fillErrorDefaults($error, $api);
+            if ($this->errorTraceIdEnabled) {
+                $error->setTraceId($this->findTraceId($request));
+            }
             try {
                 $encoder = $this->getEncoderForApi($request, $api);
                 $result = $encoder->encode($this->errorNormalizer->mapFromEntity($error));
@@ -574,6 +597,23 @@ class ApiManager
             throw new ConfigurationException('Format is not supported: ' . $format);
         }
         return $encoder;
+    }
+
+    /**
+     * The value is accepted by the rule of TraceIdProvider of paysera/lib-logging-extra-bundle
+     *
+     * @param Request $request
+     *
+     * @return string|null
+     */
+    private function findTraceId(Request $request)
+    {
+        $traceId = $request->headers->get(self::TRACE_ID_HEADER);
+        if (!is_string($traceId) || $traceId === '' || strlen($traceId) > self::TRACE_ID_MAX_LENGTH) {
+            return null;
+        }
+
+        return preg_match(self::TRACE_ID_PATTERN, $traceId) === 1 ? $traceId : null;
     }
 
     /**

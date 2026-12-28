@@ -29,6 +29,9 @@ class Configuration implements ConfigurationInterface
                     ->prototype('scalar')->end()
                     ->defaultValue([])
                 ->end()
+                ->booleanNode('error_trace_id')
+                    ->defaultFalse()
+                ->end()
             ->end()
         ;
 
