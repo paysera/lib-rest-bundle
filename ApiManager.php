@@ -21,6 +21,7 @@ use Paysera\Pagination\Exception\InvalidCursorException;
 use Paysera\Pagination\Exception\InvalidOrderByException;
 use Paysera\Pagination\Exception\TooLargeOffsetException;
 use RuntimeException;
+use Throwable;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
@@ -195,11 +196,16 @@ class ApiManager
                 try {
                     $formats = $api->getAvailableResponseFormats();
                     $encoder = $this->findEncoderForFormat($api, reset($formats));
-                    if ($encoder !== null) {
-                        $result = $encoder->encode($this->errorNormalizer->mapFromEntity($error));
+                    $encoded = $encoder !== null
+                        ? $encoder->encode($this->errorNormalizer->mapFromEntity($error))
+                        : null
+                    ;
+                    // Plain, the encoder of the txt and image formats, returns the data it was given
+                    if (is_string($encoded) && $encoded !== '') {
                         $headers = array('Content-Type' => $encoder->getContentType());
+                        $result = $encoded;
                     }
-                } catch (Exception $encodingException) {
+                } catch (Throwable $encodingException) {
                     $this->logger->warning(
                         'Error could not be encoded in the first format of the API, answering in plain text',
                         array('exception' => $encodingException)

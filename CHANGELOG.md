@@ -32,8 +32,8 @@
 - When the `Accept` header of a request names no format the API supports, an error is answered in the first
   response format of the API (JSON by default) with the usual error body, instead of `text/plain` with only the
   message. This covers an error of the request and the `406 not_acceptable` given when the result cannot be encoded.
-  The status code does not change. `text/plain` stays only for an API whose first format has no encoder, or when
-  encoding the error in that format fails
+  The status code does not change. `text/plain` stays for an API whose first format has no encoder or an encoder
+  that gives no text for an error (`txt` and the image formats), and when encoding the error in that format fails
 - A PHP error (`\Error`, such as `TypeError`) thrown in a request to a REST API is answered with
   `500 internal_server_error` in the format of the API and logged at the `error` level, like any other unexpected
   exception. Before, the bundle skipped it and Symfony answered with its own error response. The logged exception is
