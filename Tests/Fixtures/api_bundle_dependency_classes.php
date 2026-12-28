@@ -31,10 +31,10 @@ namespace Paysera\Component\Normalization\Exception {
 }
 
 namespace Paysera\Pagination\Exception {
-    use Exception;
+    use RuntimeException;
 
     if (!class_exists(PaginationException::class)) {
-        class PaginationException extends Exception
+        class PaginationException extends RuntimeException
         {
         }
     }

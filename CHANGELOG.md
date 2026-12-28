@@ -14,12 +14,15 @@
   `method_not_allowed` instead of `404 not_found`, and is logged at the `warning` level, not `notice`
 - An `ApiException` of `paysera/lib-api-bundle` thrown in a request to a REST API keeps its error code, status code,
   message, properties, data and violations instead of becoming `500 internal_server_error`. Without a status code it
-  takes the one configured for its error code, or 400
+  takes the one configured for its error code, or 400. It is logged by the status code of the answer, so usually at
+  the `warning` level, not `error`
 - The exceptions `paysera/lib-api-bundle` throws for invalid input are answered with 400 instead of
   `500 internal_server_error` when they reach this bundle: `invalid_parameters` for `InvalidItemException` of
   `paysera/lib-object-wrapper`, `InvalidDataException` of `paysera/lib-normalization` and `InvalidOrderByException`
   of `paysera/lib-pagination`; `offset_too_large` for its `TooLargeOffsetException`; `invalid_cursor` for its
-  `InvalidCursorException`. The message of the exception is shown, as `paysera/lib-api-bundle` does
+  `InvalidCursorException`. The message of the exception is shown, as `paysera/lib-api-bundle` does, and the
+  exception is logged at the `warning` level, not `error`. The exceptions are recognised by their class, so this
+  also applies to a service that has these packages without `paysera/lib-api-bundle`
 - A PHP error (`\Error`, such as `TypeError`) thrown in a request to a REST API is answered with
   `500 internal_server_error` in the format of the API and logged at the `error` level, like any other unexpected
   exception. Before, the bundle skipped it and Symfony answered with its own error response. The logged exception is
