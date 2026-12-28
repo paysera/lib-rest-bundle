@@ -219,7 +219,7 @@ class ApiManagerTest extends TestCase
         $exception = new ApiBundleApiException(
             'forbidden',
             'Statement is not allowed',
-            403,
+            409,
             null,
             ['reason' => 'limit'],
             ['limit' => 10]
@@ -227,7 +227,7 @@ class ApiManagerTest extends TestCase
 
         $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
 
-        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame(409, $response->getStatusCode());
         $this->assertSame('forbidden', $this->renderedError->getCode());
         $this->assertSame('Statement is not allowed', $this->renderedError->getMessage());
         $this->assertSame(['reason' => 'limit'], $this->renderedError->getProperties());
