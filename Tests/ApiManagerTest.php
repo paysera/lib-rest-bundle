@@ -2,6 +2,7 @@
 
 namespace Tests;
 
+use ErrorException;
 use Exception;
 use Paysera\Bundle\RestBundle\ApiManager;
 use Paysera\Bundle\RestBundle\Entity\Error;
@@ -15,6 +16,7 @@ use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use TypeError;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\GoneHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -144,6 +146,11 @@ class ApiManagerTest extends TestCase
                 500,
                 'internal_server_error',
                 new ServiceUnavailableHttpException(30, 'Internal detail'),
+            ],
+            'PHP error wrapped by the listener' => [
+                500,
+                'internal_server_error',
+                new ErrorException('Internal detail', 0, E_ERROR, __FILE__, __LINE__, new TypeError('Internal detail')),
             ],
             'status below 400' => [500, 'internal_server_error', new HttpException(302, 'Internal detail')],
             'status not set' => [500, 'internal_server_error', new HttpException(0, 'Internal detail')],

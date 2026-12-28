@@ -2,6 +2,7 @@
 
 namespace Paysera\Bundle\RestBundle\Listener;
 
+use ErrorException;
 use Exception;
 use Paysera\Bundle\RestBundle\Cache\ResponseAwareCacheStrategy;
 use Paysera\Bundle\RestBundle\Service\ExceptionLogger;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpKernel\Event\ViewEvent;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Psr\Log\LoggerInterface;
+use Throwable;
 
 class RestListener
 {
@@ -248,20 +250,16 @@ class RestListener
      */
     public function onKernelException(ExceptionEvent $event)
     {
-        if (!$event->getThrowable() instanceof Exception) {
-            return;
-        }
-
         /** @var $request Request */
         $request = $event->getRequest();
         $logger = $this->getLogger($request);
 
         $logger->debug('Handling kernel.exception');
 
-        /** @var Exception $exception */
-        $exception = $event->getThrowable();
+        $throwable = $event->getThrowable();
+        $exception = $throwable instanceof Exception ? $throwable : $this->createExceptionFromError($throwable);
 
-        $logger->debug('Exception class', array(get_class($exception)));
+        $logger->debug('Exception class', array(get_class($throwable)));
 
         $response = $this->apiManager->getResponseForException($request, $exception);
         if ($response !== null) {
@@ -270,6 +268,14 @@ class RestListener
 
             $this->exceptionLogger->log($logger, $response, $exception);
         }
+    }
+
+    /**
+     * Wraps PHP error so that it is handled and logged as any other unexpected exception
+     */
+    private function createExceptionFromError(Throwable $error): ErrorException
+    {
+        return new ErrorException($error->getMessage(), 0, E_ERROR, $error->getFile(), $error->getLine(), $error);
     }
 
     /**
