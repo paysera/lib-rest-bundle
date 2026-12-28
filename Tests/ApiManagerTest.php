@@ -14,9 +14,14 @@ use Paysera\Bundle\RestBundle\Exception\ApiException;
 use Paysera\Bundle\RestBundle\RestApi;
 use Paysera\Bundle\RestBundle\Service\FormatDetector;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
+use Paysera\Component\Normalization\Exception\InvalidDataException as NormalizationInvalidDataException;
+use Paysera\Component\ObjectWrapper\Exception\InvalidItemException;
 use Paysera\Component\Serializer\Encoding\EncoderInterface;
 use Paysera\Component\Serializer\Entity\Violation;
 use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
+use Paysera\Pagination\Exception\InvalidCursorException;
+use Paysera\Pagination\Exception\InvalidOrderByException;
+use Paysera\Pagination\Exception\TooLargeOffsetException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,6 +40,7 @@ use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 require_once __DIR__ . '/Fixtures/api_bundle_classes.php';
+require_once __DIR__ . '/Fixtures/api_bundle_dependency_classes.php';
 
 class ApiManagerTest extends TestCase
 {
@@ -278,6 +284,60 @@ class ApiManagerTest extends TestCase
         $this->assertSame('amount', $converted->getField());
         $this->assertSame('is_blank', $converted->getCode());
         $this->assertSame('This value should not be blank', $converted->getMessage());
+    }
+
+    /**
+     * @dataProvider invalidInputOfApiBundleProvider
+     */
+    public function testInvalidInputFoundByApiBundleIsBadRequest(
+        string $expectedCode,
+        string $expectedMessage,
+        Exception $exception
+    ): void {
+        $response = $this->createApiManager()->getResponseForException(new Request(), $exception);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame($expectedCode, $this->renderedError->getCode());
+        $this->assertSame($expectedMessage, $this->renderedError->getMessage());
+    }
+
+    /**
+     * @return array<string, array{string, string, Exception}>
+     */
+    public function invalidInputOfApiBundleProvider(): array
+    {
+        return [
+            'invalid item of a query or body' => [
+                'invalid_parameters',
+                'Invalid key "limit"',
+                new InvalidItemException('limit'),
+            ],
+            'invalid data' => [
+                'invalid_parameters',
+                'Expected a number',
+                new NormalizationInvalidDataException('Expected a number'),
+            ],
+            'offset too large' => [
+                'offset_too_large',
+                'Given offset (2000) is bigger than maximum allowed (1000). Please use cursor-based navigation',
+                new TooLargeOffsetException(1000, 2000),
+            ],
+            'invalid cursor' => [
+                'invalid_cursor',
+                'Cursor is malformed',
+                new InvalidCursorException('Cursor is malformed'),
+            ],
+            'invalid cursor without a message' => [
+                'invalid_cursor',
+                'Provided cursor is invalid',
+                new InvalidCursorException(),
+            ],
+            'unsupported order-by field' => [
+                'invalid_parameters',
+                'Unsupported order-by field: "name"',
+                new InvalidOrderByException('name'),
+            ],
+        ];
     }
 
     private function createApiManager(): ApiManager

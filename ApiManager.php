@@ -10,11 +10,16 @@ use Paysera\Bundle\RestBundle\Resolver\AttributeResolverInterface;
 use Paysera\Bundle\RestBundle\Security\SecurityStrategyInterface;
 use Paysera\Bundle\RestBundle\Service\PropertyPathConverter\PathConverter;
 use Paysera\Bundle\RestBundle\Service\RequestApiResolver;
+use Paysera\Component\Normalization\Exception\InvalidDataException as NormalizationInvalidDataException;
+use Paysera\Component\ObjectWrapper\Exception\InvalidItemException;
 use Paysera\Component\Serializer\Entity\Violation;
 use Paysera\Component\Serializer\Exception\InvalidDataException;
 use Paysera\Component\Serializer\Normalizer\NormalizerInterface;
 use Paysera\Component\Serializer\Validation\PropertiesAwareValidator;
 use Paysera\Component\Serializer\Validation\PropertyPathConverterInterface;
+use Paysera\Pagination\Exception\InvalidCursorException;
+use Paysera\Pagination\Exception\InvalidOrderByException;
+use Paysera\Pagination\Exception\TooLargeOffsetException;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -420,6 +425,19 @@ class ApiManager
                 ->setStatusCode(400)
                 ->setProperties($exception->getProperties())
                 ->setViolations($exception->getViolations())
+            ;
+        } elseif (
+            $exception instanceof NormalizationInvalidDataException
+            || $exception instanceof InvalidItemException
+            || $exception instanceof InvalidOrderByException
+        ) {
+            return Error::create()->setCode(ApiException::INVALID_PARAMETERS)->setMessage($exception->getMessage());
+        } elseif ($exception instanceof TooLargeOffsetException) {
+            return Error::create()->setCode(ApiException::OFFSET_TOO_LARGE)->setMessage($exception->getMessage());
+        } elseif ($exception instanceof InvalidCursorException) {
+            return Error::create()
+                ->setCode(ApiException::INVALID_CURSOR)
+                ->setMessage($exception->getMessage() ?: 'Provided cursor is invalid')
             ;
         } elseif ($exception instanceof AuthenticationCredentialsNotFoundException) {
             return Error::create()->setCode(ApiException::UNAUTHORIZED)->setMessage('No authorization data found');
