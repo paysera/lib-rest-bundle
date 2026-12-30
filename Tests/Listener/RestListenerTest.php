@@ -4,6 +4,7 @@ namespace Paysera\Bundle\RestBundle\Tests;
 
 use ArrayObject;
 use Closure;
+use ErrorException;
 use DateTime;
 use Mockery;
 use Mockery\MockInterface;
@@ -28,6 +29,7 @@ use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use RuntimeException;
+use TypeError;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\KernelEvent;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
@@ -690,6 +692,48 @@ class RestListenerTest extends TestCase
 
         $this->assertSame(['Handling kernel.exception', 'Exception class'], $this->storedLoggerMessages);
         $this->assertSame([null, [RuntimeException::class]], $this->storedContext);
+    }
+
+    public function testOnKernelExceptionHandlesPhpErrorAsException()
+    {
+        $restListener = $this->createRestListener();
+        $error = new TypeError('Internal detail');
+        $response = new Response('{"error":"internal_server_error"}', Response::HTTP_INTERNAL_SERVER_ERROR);
+        $handledException = null;
+
+        $this->requestApiResolver->shouldReceive('getApiKeyForRequest');
+        $this->apiManager->shouldReceive('getLogger');
+        $this->apiManager
+            ->shouldReceive('getResponseForException')
+            ->once()
+            ->andReturnUsing(function ($request, $exception) use (&$handledException, $response) {
+                $handledException = $exception;
+
+                return $response;
+            })
+        ;
+        $this->exceptionLogger
+            ->shouldReceive('log')
+            ->once()
+            ->with($this->logger, $response, Mockery::type(ErrorException::class))
+        ;
+
+        $event = new ExceptionEvent(
+            Mockery::mock(HttpKernelInterface::class),
+            Mockery::mock(Request::class),
+            $this->getMainRequestType(),
+            $error
+        );
+
+        $restListener->onKernelException($event);
+
+        $this->assertSame($response, $event->getResponse());
+        $this->assertInstanceOf(ErrorException::class, $handledException);
+        $this->assertSame($error, $handledException->getPrevious());
+        $this->assertSame('Internal detail', $handledException->getMessage());
+        $this->assertSame($error->getFile(), $handledException->getFile());
+        $this->assertSame($error->getLine(), $handledException->getLine());
+        $this->assertSame([null, [TypeError::class], [Response::HTTP_INTERNAL_SERVER_ERROR]], $this->storedContext);
     }
 
     public function testOnKernelExceptionWithErrorResponseLogsOnlyTheStatusCode()

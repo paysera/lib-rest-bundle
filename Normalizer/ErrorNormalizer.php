@@ -87,6 +87,10 @@ class ErrorNormalizer extends BaseDenormalizer implements NormalizerInterface
             $data['errors'] = $this->violationsNormalizer->mapFromEntity($entity->getViolations());
         }
 
+        if ($entity->getTraceId() !== null) {
+            $data['trace_id'] = $entity->getTraceId();
+        }
+
         return $data;
     }
 }

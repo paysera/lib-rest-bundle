@@ -56,7 +56,26 @@ class PayseraRestExtensionTest extends TestCase
             ]],
         ];
 
+        $withTraceId = $definitions;
+        $withTraceId['paysera_rest.api_manager']['calls'][] = ['setErrorTraceIdEnabled', [true]];
+
         return [
+            'trace id in error responses' => [
+                [['error_trace_id' => true]],
+                [
+                    'definitions' => $withTraceId,
+                    'aliases' => [],
+                    'parameters' => ['paysera_rest.locales' => []],
+                ],
+            ],
+            'trace id in error responses turned off' => [
+                [['error_trace_id' => false]],
+                [
+                    'definitions' => $definitions,
+                    'aliases' => [],
+                    'parameters' => ['paysera_rest.locales' => []],
+                ],
+            ],
             'no configuration' => [
                 [],
                 [

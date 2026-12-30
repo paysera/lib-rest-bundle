@@ -77,6 +77,10 @@ class PayseraRestExtension extends Extension
             );
         }
 
+        if ($config['error_trace_id'] && $container->hasDefinition('paysera_rest.api_manager')) {
+            $container->getDefinition('paysera_rest.api_manager')->addMethodCall('setErrorTraceIdEnabled', [true]);
+        }
+
         $container->setParameter('paysera_rest.locales', $config['locales']);
     }
 
@@ -239,6 +243,7 @@ class PayseraRestExtension extends Extension
             [ApiException::NOT_FOUND, 404, 'Resource was not found'],
             [ApiException::INTERNAL_SERVER_ERROR, 500, 'Unexpected internal system error'],
             [ApiException::NOT_ACCEPTABLE, 406, 'Unknown request or response format'],
+            [ApiException::METHOD_NOT_ALLOWED, 405, 'Provided method not allowed for this url'],
         ];
         foreach ($errors as $error) {
             $definition->addMethodCall('configure', $error);
