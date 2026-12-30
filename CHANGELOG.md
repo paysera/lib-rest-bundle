@@ -1,5 +1,42 @@
 # Change Log
 
+## 4.5.0
+### Added
+- Setting `paysera_rest.error_trace_id`, `false` by default. When it is `true`, an error response that the bundle
+  encodes has the field `trace_id` with the value of the `Paysera-Trace-Id` header of the request. The field is left
+  out when the header is absent, empty, longer than 200 characters or has characters other than Latin letters,
+  digits, `.`, `_` and `-`. A new identifier is never generated
+
+### Changed
+- An HTTP exception with a 4xx status code other than 400, 401, 403, 404 and 405 keeps its status code instead of
+  becoming `500 internal_server_error`. The error code is `not_acceptable` (406), `conflict` (409), `gone` (410),
+  `precondition_failed` (412), `unsupported_media_type` (415), `unprocessable_entity` (422) or `rate_limit_exceeded`
+  (429), and `invalid_request` for any other such status code. The message of the exception is not shown
+- Such an exception is logged at the `warning` level, not `error`, as its response is no longer a 500
+- An HTTP exception with the status code 405 gets the error code `method_not_allowed` instead of `not_found`. This
+  includes a request with a method the route does not allow, made to an API that is registered with `uri_pattern`.
+  The status code stays 405 and the message stays the same
+- A routing `MethodNotAllowedException` thrown by application code gets the status code 405 and the error code
+  `method_not_allowed` instead of `404 not_found`, and is logged at the `warning` level, not `notice`
+- `method_not_allowed` is configured by default with the status code 405 and the message "Provided method not allowed
+  for this url", so an `ApiException` with this code and no status code gives 405 instead of 400
+- An `ApiException` of `paysera/lib-api-bundle` thrown in a request to a REST API keeps its error code, status code,
+  message, properties, data and violations instead of becoming `500 internal_server_error`. Without a status code it
+  takes the one configured for its error code, or 400. It is logged by the status code of the answer, so usually at
+  the `warning` level, not `error`
+- The exceptions `paysera/lib-api-bundle` throws for invalid input are answered with 400 instead of
+  `500 internal_server_error` when they reach this bundle: `invalid_parameters` for `InvalidItemException` of
+  `paysera/lib-object-wrapper`, `InvalidDataException` of `paysera/lib-normalization` and `InvalidOrderByException`
+  of `paysera/lib-pagination`; `offset_too_large` for its `TooLargeOffsetException`; `invalid_cursor` for its
+  `InvalidCursorException`. The message of the exception is shown, as `paysera/lib-api-bundle` does, and the
+  exception is logged at the `warning` level, not `error`. The exceptions are recognised by their class, so this
+  also applies to a service that has these packages without `paysera/lib-api-bundle`
+- When the `Accept` header of a request names no format the API supports, an error is answered in the first
+  response format of the API (JSON by default) with the usual error body, instead of `text/plain` with only the
+  message. This covers an error of the request and the `406 not_acceptable` given when the result cannot be encoded.
+  The status code does not change. `text/plain` stays for an API whose first format has no encoder or an encoder
+  that gives no text for an error (`txt` and the image formats), and when encoding the error in that format fails
+
 ## 4.4.3
 ### Security
 - An API registered with `uri_pattern` is now matched against the path info decoded once, the path Symfony's router

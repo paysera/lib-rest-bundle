@@ -42,6 +42,11 @@ class Error
     private $violations;
 
     /**
+     * @var string|null
+     */
+    private $traceId;
+
+    /**
      * Creates self. For fluent interface
      *
      * @return self
@@ -194,5 +199,25 @@ class Error
     {
         $this->violations = $violations;
         return $this;
+    }
+
+    /**
+     * @param string|null $traceId
+     *
+     * @return $this
+     */
+    public function setTraceId($traceId)
+    {
+        $this->traceId = $traceId;
+
+        return $this;
+    }
+
+    /**
+     * @return string|null
+     */
+    public function getTraceId()
+    {
+        return $this->traceId;
     }
 }

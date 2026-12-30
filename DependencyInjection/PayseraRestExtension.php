@@ -40,6 +40,10 @@ class PayseraRestExtension extends Extension
             );
         }
 
+        if ($config['error_trace_id'] && $container->hasDefinition('paysera_rest.api_manager')) {
+            $container->getDefinition('paysera_rest.api_manager')->addMethodCall('setErrorTraceIdEnabled', [true]);
+        }
+
         $container->setParameter('paysera_rest.locales', $config['locales']);
     }
 }

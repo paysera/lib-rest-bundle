@@ -64,6 +64,11 @@
                 <argument>406</argument>
                 <argument>Unknown request or response format</argument>
             </call>
+            <call method="configure">
+                <argument>method_not_allowed</argument>
+                <argument>405</argument>
+                <argument>Provided method not allowed for this url</argument>
+            </call>
         </service>
 
         <service id="paysera_rest.service.request_logger" class="Paysera\Bundle\RestBundle\Service\RequestLogger">
